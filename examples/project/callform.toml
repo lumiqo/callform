@@ -1,0 +1,14 @@
+[project]
+name = "Crate"
+version = 1
+
+[build.preview]
+command = ["python3", "generate.py", "--overrides", "{overrides}", "--out", "{output}"]
+
+[build.render]
+command = ["python3", "generate.py", "--overrides", "{overrides}", "--out", "{output}", "--render"]
+
+[artifacts]
+model = "model.obj"
+metadata = "callform.json"
+preview = "preview.txt"

@@ -97,6 +97,9 @@ transforms (yet).
 joints, `replaced_by`, `error`), flat `params`/`ports`/`joints` maps keyed by path,
 `registry`, and `conventions`. Non-JSON values are exported via `repr`.
 
+## Projects and CLI
+Projects declare how to build via `callform.toml`; `callform discover|inspect|build` (or `python -m callform`) drive them without Blender. See [docs/cli.md](docs/cli.md).
+
 ## Design notes / limitations
 - Context is a `contextvar`; builds are not shared between threads unless context is copied.
 - Param names are unique per node; params must be declared during the part's execution.
