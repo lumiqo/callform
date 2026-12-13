@@ -292,3 +292,218 @@ def test_component_builds_independently_with_existing_cli(example, capsys):
     assert code == 0 and json.loads(o)["ok"]
     d = json.load(open(os.path.join(out, "component.json")))
     assert d["variant"] == "large" and not assembly.validate_component(d)
+
+
+# ---- port kind --------------------------------------------------------------------------
+def test_port_kind_sdk_and_validation():
+    assembly.clear_registry()
+    c = assembly.component("k")
+    c.port("a", kind="m3-bolt")
+    c.port("b")
+    d = c.to_dict("k.glb")
+    assert d["ports"]["a"]["kind"] == "m3-bolt" and "kind" not in d["ports"]["b"]
+    assert not assembly.validate_component(d)
+    with pytest.raises(ValueError):
+        c.port("c", kind="")
+    d["ports"]["b"]["kind"] = 3
+    assert [i["code"] for i in assembly.validate_component(d)] == ["kind_invalid"]
+    assembly.clear_registry()
+
+
+def _kind_doc(ka, kb):
+    ports = {"c": {"p": {"kind": ka} if ka else {}, "q": {"kind": kb} if kb else {}}}
+    asm, _ = _two("fixed")
+    return asm, ports
+
+
+@pytest.mark.parametrize("ka,kb,bad", [("x", "x", False), ("x", "y", True), ("x", "X", True),
+                                       ("x", None, False), (None, "y", False), (None, None, False)])
+def test_port_kind_compat(ka, kb, bad):
+    asm, ports = _kind_doc(ka, kb)
+    edge = asm["joints"][0]
+    for sect in ("joints", "constraints"):
+        doc = dict(asm, schema=assembly.ASSEMBLY_SCHEMA, joints=[], constraints=[])
+        doc[sect] = [edge]
+        iss = assembly.validate.Issues()
+        assembly.validate._edge(edge, "/%s/0" % sect, iss, doc, ports, sect == "joints")
+        assert ("port_kind_mismatch" in [i["code"] for i in iss]) == bad
+
+
+def test_port_kind_in_files(tmp_path):
+    base = str(tmp_path)
+    for name, kind in (("a", "bolt"), ("b", "nut")):
+        c = assembly.Component(name)
+        c.port("p", kind=kind)
+        c.write(os.path.join(base, name), name + ".glb")
+        _glb(os.path.join(base, name, name + ".glb"))
+    doc = {"schema": assembly.ASSEMBLY_SCHEMA,
+           "components": {n: {"model": n + "/" + n + ".glb", "descriptor": n + "/component.json"}
+                          for n in "ab"},
+           "instances": {"a": {"component": "a"}, "b": {"component": "b"}}, "root": "a",
+           "joints": [{"id": "j", "type": "fixed", "parent": {"instance": "a", "port": "p"},
+                       "child": {"instance": "b", "port": "p"}}]}
+    assert _codes(doc, base, files=True) == {"port_kind_mismatch"}
+    # kind is also checked for a missing port name gracefully
+    doc["joints"][0]["child"] = {"instance": "b"}
+    assert _codes(doc, base, files=True) == set()
+
+
+# ---- GLB export -------------------------------------------------------------------------
+def _png():
+    import zlib
+
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    raw = zlib.compress(b"\0\xff\x00\x00")
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+
+def _glb(path, tri=((0, 0, 0), (1, 0, 0), (0, 1, 0)), color=(1, 0, 0, 1), textured=False,
+         nodes_extra=False):
+    from callform.assembly import export as X
+    pos = b"".join(struct.pack("<3f", *p) for p in tri)
+    blob = pos
+    bvs = [{"buffer": 0, "byteOffset": 0, "byteLength": len(pos)}]
+    g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+         "nodes": [{"mesh": 0, "name": "geo"}],
+         "meshes": [{"name": "geo", "primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+         "materials": [{"pbrMetallicRoughness": {"baseColorFactor": list(color)}}],
+         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}]}
+    if textured:
+        png = _png()
+        blob += b"\0" * (-len(blob) % 4)
+        bvs.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(png)})
+        blob += png
+        g["images"] = [{"bufferView": 1, "mimeType": "image/png"}]
+        g["samplers"] = [{}]
+        g["textures"] = [{"source": 0, "sampler": 0}]
+        g["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0}
+    g["bufferViews"], g["buffers"] = bvs, [{"byteLength": len(blob)}]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    X.write_glb(path, g, blob)
+
+
+def _mini_assembly(base):
+    """arm: base --revolute(90deg, port tilted)--> link1 ; base --fixed--> link2 (same comp)."""
+    for n, tex in (("base", False), ("link", True)):
+        c = assembly.Component(n)
+        if n == "base":
+            c.port("shoulder", (1, 2, 0.5), euler_deg=(0, 0, 90))
+            c.port("fix", (0, 0, 1))
+        else:
+            c.port("root", (0.25, 0, 0))
+        c.write(os.path.join(base, n), n + ".glb")
+        _glb(os.path.join(base, n, n + ".glb"), textured=tex)
+    doc = {"schema": assembly.ASSEMBLY_SCHEMA, "name": "mini",
+           "components": {n: {"model": n + "/" + n + ".glb", "descriptor": n + "/component.json"}
+                          for n in ("base", "link")},
+           "instances": {"base": {"component": "base"}, "l1": {"component": "link"},
+                         "l2": {"component": "link"}},
+           "root": "base", "root_transform": {"position": [10, 0, 0]},
+           "joints": [{"id": "j1", "type": "revolute",
+                       "parent": {"instance": "base", "port": "shoulder"},
+                       "child": {"instance": "l1", "port": "root"}, "initial": {"angle": 90}},
+                      {"id": "j2", "type": "fixed", "parent": {"instance": "l1"},
+                       "child": {"instance": "l2", "port": "root"}}]}
+    p = os.path.join(base, "assembly.json")
+    with open(p, "w") as f:
+        json.dump(doc, f)
+    return p, doc
+
+
+def _load_glb(path):
+    from callform.assembly import export as X
+    g, b = X.read_glb(path)
+    return g, b
+
+
+def _node_world(g, name_to_idx_root=0):
+    """World 4x4 (glTF axes) by node name, composing TRS down the scene."""
+    out = {}
+
+    def walk(i, parent):
+        n = g["nodes"][i]
+        m = fk.quaternion_to_matrix(n.get("rotation", [0, 0, 0, 1]), n.get("translation", [0, 0, 0]))
+        w = fk.mul(parent, m)
+        if "extras" in n and "instance" in n["extras"]:
+            out[n["name"]] = w
+        for c in n.get("children", []):
+            walk(c, w)
+    for r in g["scenes"][0]["nodes"]:
+        walk(r, fk.identity())
+    return out
+
+
+def test_export_mini(tmp_path, capsys):
+    p, doc = _mini_assembly(str(tmp_path))
+    out = str(tmp_path / "o" / "mini.glb")
+    code, o, _ = run(capsys, "assembly", "export", p, "--output", out, "--json")
+    info = json.loads(o)
+    assert code == 0 and info["ok"] and info["instances"] == 3
+    g, b = _load_glb(out)
+    # shared meshes: 2 components -> 2 meshes, both link instances reference the same mesh
+    assert len(g["meshes"]) == 2
+    link_meshes = []
+    names = {n["name"]: i for i, n in enumerate(g["nodes"]) if "extras" in n and "instance" in n["extras"]}
+    assert set(names) == {"base", "l1", "l2"}
+    for inst in ("l1", "l2"):
+        kid = g["nodes"][names[inst]]["children"][0]
+        link_meshes.append(g["nodes"][kid]["mesh"])
+    assert link_meshes[0] == link_meshes[1]
+    # one deduplicated material/texture/image per distinct content, embedded image survives
+    assert len(g["materials"]) == 2 and len(g["textures"]) == 1 and len(g["images"]) == 1
+    bv = g["bufferViews"][g["images"][0]["bufferView"]]
+    assert b[bv["byteOffset"]: bv["byteOffset"] + 8] == b"\x89PNG\r\n\x1a\n"
+    mat = [m for m in g["materials"] if "baseColorTexture" in m["pbrMetallicRoughness"]]
+    assert mat[0]["pbrMetallicRoughness"]["baseColorTexture"]["index"] == 0
+    # nesting follows the joint tree: base > l1 > l2
+    assert names["l1"] in g["nodes"][names["base"]]["children"]
+    assert names["l2"] in g["nodes"][names["l1"]]["children"]
+    # transforms equal FK converted to glTF axes
+    ports, _ = assembly.validate.load_ports(str(tmp_path), doc)
+    world = fk.solve(doc, ports)
+    got = _node_world(g)
+    for iid, m in world.items():
+        exp = fk.to_gltf(m)
+        assert sum(got[iid], []) == pytest.approx(sum(exp, []), abs=1e-6)
+    assert world["base"][0][3] == 10
+    # vertex geometry: the link's triangle lands where FK says
+    kid = g["nodes"][names["l1"]]["children"][0]
+    mesh = g["meshes"][g["nodes"][kid]["mesh"]]
+    acc = g["accessors"][mesh["primitives"][0]["attributes"]["POSITION"]]
+    off = g["bufferViews"][acc["bufferView"]]["byteOffset"]
+    v = struct.unpack_from("<9f", b, off)
+    assert v == (0, 0, 0, 1, 0, 0, 0, 1, 0)  # untouched local geometry, no baked transform
+
+
+def test_export_errors(tmp_path, capsys):
+    p, doc = _mini_assembly(str(tmp_path))
+    out = str(tmp_path / "o.glb")
+    os.remove(str(tmp_path / "link" / "link.glb"))
+    code, o, _ = run(capsys, "assembly", "export", p, "-o", out, "--json")
+    assert code == 1 and json.loads(o)["error"]["code"] == "assembly_invalid" and not os.path.exists(out)
+    assert run(capsys, "assembly", "export", str(tmp_path / "x.json"), "-o", out)[0] == 2
+    with pytest.raises(SystemExit):
+        main(["assembly", "export", p])  # --output is required
+
+
+def test_export_example_and_stdlib(example, capsys, tmp_path):
+    assert run(capsys, "assembly", "build", example, "--json")[0] == 0
+    out = str(tmp_path / "rover.glb")
+    code, o, e = run(capsys, "assembly", "export", example, "--output", out)
+    assert code == 0, e
+    g, b = _load_glb(out)
+    asm = json.load(open(os.path.join(example, "assembly.json")))
+    ports, _ = assembly.validate.load_ports(example, asm)
+    world = fk.solve(asm, ports)
+    got = _node_world(g)
+    assert set(got) == set(asm["instances"])
+    for iid, m in world.items():
+        assert sum(got[iid], []) == pytest.approx(sum(fk.to_gltf(m), []), abs=1e-6)
+    # four wheels, two components -> shared meshes (one per component, 6 components)
+    assert len(g["meshes"]) == 6
+    src = open(os.path.join(SRC, "callform", "assembly", "export.py")).read()
+    mods = {l.split()[1].split(".")[0] for l in src.splitlines() if l.startswith(("import ", "from "))}
+    assert mods <= {"hashlib", "json", "os", "struct", "fk", "validate"} | {""}

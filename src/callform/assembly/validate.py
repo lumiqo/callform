@@ -35,11 +35,11 @@ def _relpath_ok(v):
             and not re.match(r"^[A-Za-z]:", v) and ".." not in v.split("/"))
 
 
-def _frame(obj, path, iss, what):
+def _frame(obj, path, iss, what, extra=()):
     if not isinstance(obj, dict):
         iss.add("type", "%s must be an object" % what, path)
         return
-    _keys(obj, {"position", "quaternion"}, path, iss)
+    _keys(obj, {"position", "quaternion"} | set(extra), path, iss)
     if "position" in obj and not _vec(obj["position"], 3):
         iss.add("frame_invalid", "position must be 3 finite numbers", path + "/position")
     if "quaternion" in obj:
@@ -74,7 +74,11 @@ def validate_component(doc, path=""):
         for name, fr in ports.items():
             if not ID_RE.match(name):
                 iss.add("id_invalid", "port name %r invalid" % name, path + "/ports/" + name)
-            _frame(fr, path + "/ports/" + name, iss, "port")
+            _frame(fr, path + "/ports/" + name, iss, "port", extra=("kind",))
+            if isinstance(fr, dict) and "kind" in fr and not (
+                    isinstance(fr["kind"], str) and fr["kind"]):
+                iss.add("kind_invalid", "kind must be a non-empty string",
+                        path + "/ports/%s/kind" % name)
     return iss
 
 
@@ -94,6 +98,28 @@ def _endpoint(ep, path, iss, doc, ports):
                     path + "/port")
         elif not isinstance(ep["port"], str):
             iss.add("type", "port must be a string", path + "/port")
+
+
+def _port_kind(ep, doc, ports):
+    """(component key, port name, declared kind or None) of an endpoint with a known port."""
+    if not (isinstance(ep, dict) and isinstance(ep.get("port"), str)
+            and isinstance(ep.get("instance"), str)):
+        return None
+    inst = (doc.get("instances") or {}).get(ep["instance"])
+    comp = inst.get("component") if isinstance(inst, dict) else None
+    fr = (ports.get(comp) or {}).get(ep["port"])
+    if not isinstance(fr, dict) or not isinstance(fr.get("kind"), str):
+        return None
+    return comp, ep["port"], fr["kind"]
+
+
+def _kinds(e, path, iss, doc, ports):
+    """If both connected ports declare a kind, the kinds must be exactly equal."""
+    p, c = _port_kind(e.get("parent"), doc, ports), _port_kind(e.get("child"), doc, ports)
+    if p and c and p[2] != c[2]:
+        iss.add("port_kind_mismatch",
+                "parent port %s.%s has kind %r but child port %s.%s has kind %r"
+                % (p[0], p[1], p[2], c[0], c[1], c[2]), path)
 
 
 def _edge(e, path, iss, doc, ports, is_joint):
@@ -117,6 +143,7 @@ def _edge(e, path, iss, doc, ports, is_joint):
             iss.add("missing_key", "%s is required" % side, path + "/" + side)
         else:
             _endpoint(e[side], path + "/" + side, iss, doc, ports)
+    _kinds(e, path, iss, doc, ports)
     if isinstance(e.get("parent"), dict) and e.get("parent") == e.get("child"):
         iss.add("self_edge", "parent and child must differ", path)
     elif (isinstance(e.get("parent"), dict) and isinstance(e.get("child"), dict)

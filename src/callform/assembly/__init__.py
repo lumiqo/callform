@@ -10,13 +10,14 @@ import os
 from ..frame import Frame
 from .fk import (FKError, JOINT_DOFS, solve, to_gltf, pose, motion, joint_values,
                  frame_matrix, matrix_to_quaternion)
+from .export import ExportError, build_gltf, export_assembly
 from .validate import (ASSEMBLY_SCHEMA, COMPONENT_SCHEMA, validate_assembly,
                        validate_component)
 
 __all__ = ["Component", "component", "components", "clear_registry", "Frame", "FKError",
            "JOINT_DOFS", "solve", "to_gltf", "pose", "motion", "joint_values", "frame_matrix",
            "matrix_to_quaternion", "validate_assembly", "validate_component",
-           "ASSEMBLY_SCHEMA", "COMPONENT_SCHEMA", "DESCRIPTOR_NAME"]
+           "ASSEMBLY_SCHEMA", "COMPONENT_SCHEMA", "DESCRIPTOR_NAME", "export_assembly", "build_gltf", "ExportError"]
 
 DESCRIPTOR_NAME = "component.json"
 _REGISTRY = {}
@@ -31,9 +32,16 @@ class Component:
     def __init__(self, id, variant="preview"):
         self.id, self.variant = id, variant
         self.ports = {}
+        self.kinds = {}
 
-    def port(self, name, position=(0, 0, 0), quaternion=None, *, euler_deg=None):
-        """Declare a local port frame. Orientation: quaternion (x,y,z,w) or XYZ Euler degrees."""
+    def port(self, name, position=(0, 0, 0), quaternion=None, *, euler_deg=None, kind=None):
+        """Declare a local port frame. Orientation: quaternion (x,y,z,w) or XYZ Euler degrees.
+
+        ``kind`` (optional string) is a compatibility label: when both ports of a joint or
+        constraint declare one, the kinds must be equal. It is not a physical fit guarantee.
+        """
+        if kind is not None and not (isinstance(kind, str) and kind):
+            raise ValueError("port kind must be a non-empty string")
         if name in self.ports:
             raise ValueError("duplicate port %r on component %r" % (name, self.id))
         if quaternion is not None and euler_deg is not None:
@@ -43,13 +51,16 @@ class Component:
         else:
             fr = Frame(position, quaternion if quaternion is not None else (0, 0, 0, 1))
         self.ports[name] = fr
+        if kind is not None:
+            self.kinds[name] = kind
         return fr
 
     def to_dict(self, model):
         """component.json content; ``model`` is the GLB path relative to component.json."""
         return {"schema": COMPONENT_SCHEMA, "id": self.id, "variant": self.variant,
                 "units": {"length": "m", "angle": "deg"}, "model": model,
-                "ports": {n: {"position": list(f.position), "quaternion": list(f.quaternion)}
+                "ports": {n: dict({"position": list(f.position), "quaternion": list(f.quaternion)},
+                                  **({"kind": self.kinds[n]} if n in self.kinds else {}))
                           for n, f in self.ports.items()}}
 
     def write(self, output_dir, model, descriptor=DESCRIPTOR_NAME):

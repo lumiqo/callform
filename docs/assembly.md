@@ -53,6 +53,15 @@ contains them. Unknown keys are errors. Ids match `^[A-Za-z0-9_][A-Za-z0-9_.-]*$
 ```
 `model` is relative to `component.json`. `variant` is informational (see 7).
 
+**Port `kind`** (optional): a port may carry `"kind": "<non-empty string>"`, e.g.
+`"ports": {"hub": {"position": [0,0,0], "kind": "axle-8mm"}}`. `validate` reports
+`port_kind_mismatch` when **both** ports of a joint or constraint declare a kind and the kinds
+are not exactly equal (case-sensitive string equality). If either side has no `kind` (or an
+endpoint names no port) nothing is checked, so existing untyped components keep working.
+`kind` is only a user-defined compatibility label: it is **not** a guarantee of physical fit
+(dimensions, tolerances, orientation or clearance are not examined). Left/right mirrored parts
+remain separate, explicit component variants; there are no mirror transforms.
+
 ## 4. assembly.json
 
 ```json
@@ -160,6 +169,7 @@ builds independently with explicit output path: `callform build components/wheel
 callform assembly list     [ASSEMBLY] [--json]
 callform assembly validate [ASSEMBLY] [--json]
 callform assembly build    [ASSEMBLY] [--component ID ...] [--json]
+callform assembly export   [ASSEMBLY] --output FILE [--json]
 ```
 `ASSEMBLY` is `assembly.json` or a directory containing it (default `.`). `build` builds all
 components that have a `build` entry, or only the selected ones, into their declared
@@ -173,6 +183,25 @@ descriptor:{path,exists}, build, instances}], instances, joints, constraints}`; 
 `build` -> `{schema, ok, assembly, builds: [per-component build result as in cli.md + component, variant]}`.
 Errors: `{schema, ok: false, error: {code, message}}`.
 
+### GLB export
+
+`callform assembly export` writes one static GLB (stdlib only, no Blender;
+`callform.assembly.export_assembly` / `build_gltf` in Python). The assembly is validated first
+(exit 1, error `assembly_invalid` on issues; also `glb_invalid`, `glb_external_data` for component
+GLBs with external buffers/images), then posed at the joints' `initial` values (default 0), using
+the FK and coordinate conventions above:
+
+- one glTF **node per instance**, `name` = instance id, `extras` = `{instance, component}`;
+  nodes are nested like the joint tree (child local transform = `P * M(q) * inverse(C)` converted
+  to glTF axes; the root carries `root_transform`), wrapped in one scene node named after the assembly.
+  Component geometry nodes are cloned below the instance node and are not baked/re-transformed.
+- **shared meshes**: each component's meshes/accessors are copied once; every instance of the
+  component references the same glTF mesh indices.
+- materials, samplers, textures and embedded images are deduplicated by content; embedded textures
+  (GLB bufferView or `data:` URIs) are preserved and texture indices remapped. Skins, cameras
+  and animations of the inputs are dropped; nothing animated, physical or collision-related is written.
+- `constraints` are ignored for transforms, as in FK.
+
 ## 8. Example
 
 `examples/assembly/`: rover with four wheels (`wheel` x2 and `wheel_large` x2 variants of one
@@ -184,4 +213,4 @@ Generators there (`gen_component.py`, `glb.py`) are example backend code writing
 
 Spherical/free use Euler angles (gimbal lock; no quaternion values yet); spherical limits are
 per-angle; the build hint's variant is a build-mode name; no runtime solver, collision or
-interference checks; `validate` does not check GLB contents.
+interference checks; `validate` does not check GLB contents; export does not inline external GLB resources, solve constraints or write animation.

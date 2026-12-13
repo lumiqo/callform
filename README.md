@@ -101,7 +101,7 @@ joints, `replaced_by`, `error`), flat `params`/`ports`/`joints` maps keyed by pa
 Projects declare how to build via `callform.toml`; `callform discover|inspect|build` (or `python -m callform`) drive them without Blender. See [docs/cli.md](docs/cli.md).
 
 ## Rigid assemblies
-`callform.assembly` (SDK) and `callform assembly list|build|validate`: portable `assembly.json` + `component.json` + GLB format with nine joint types and a stdlib-only reference FK. See [docs/assembly.md](docs/assembly.md) and `examples/assembly/`.
+`callform.assembly` (SDK) and `callform assembly list|build|validate|export`: portable `assembly.json` + `component.json` + GLB format with nine joint types and a stdlib-only reference FK and static GLB export (`callform assembly export --output FILE`). See [docs/assembly.md](docs/assembly.md) and `examples/assembly/`.
 
 ## Design notes / limitations
 - Context is a `contextvar`; builds are not shared between threads unless context is copied.

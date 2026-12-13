@@ -164,10 +164,41 @@ def cmd_build(args):
     return EXIT_OK if ok else EXIT_FAILED
 
 
+def cmd_export(args):
+    from . import export as X
+    r = _load(args)
+    if isinstance(r, int):
+        return r
+    path, _ = r
+    try:
+        info = X.export_assembly(path, args.output)
+    except X.ExportError as e:
+        if args.json:
+            _out({"schema": SCHEMA, "ok": False, "assembly": path, "error": e.to_dict()})
+        else:
+            sys.stderr.write("error: %s\n" % e.message)
+        return EXIT_FAILED
+    except OSError as e:
+        return _usage(args, "io_error", str(e), path)
+    if args.json:
+        _out(dict(info, schema=SCHEMA, ok=True, assembly=path))
+    else:
+        print("wrote %s: %d instances, %d meshes, %d materials, %d images, %d bytes" % (
+            info["output"], info["instances"], info["meshes"], info["materials"],
+            info["images"], info["bytes"]))
+    return EXIT_OK
+
+
 def add_parser(sub):
-    a = sub.add_parser("assembly", help="rigid assembly tools (list/build/validate)")
+    a = sub.add_parser("assembly", help="rigid assembly tools (list/build/validate/export)")
     asub = a.add_subparsers(dest="assembly_cmd")
     a.set_defaults(fn=lambda args: (a.print_help(sys.stderr), EXIT_USAGE)[1])
+    p = asub.add_parser("export", help="export a static combined GLB (default joint pose)")
+    p.add_argument("assembly", nargs="?", default=".",
+                   help="assembly.json or a directory containing it")
+    p.add_argument("--output", "-o", required=True, metavar="FILE", help="GLB file to write")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_export)
     for name, fn, h in (("list", cmd_list, "list components and instances"),
                         ("validate", cmd_validate, "validate assembly.json and artifacts"),
                         ("build", cmd_build, "build component artifacts (all or --component)")):
