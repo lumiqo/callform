@@ -1,0 +1,16 @@
+[project]
+name = "wheel"
+version = 1
+
+# Variant = build mode name. "preview" is the required default variant.
+[build.preview]
+command = ["python3", "../../gen_component.py", "--component", "wheel", "--variant", "preview", "--out", "{output}"]
+required = ["model", "metadata"]
+
+[build.large]
+command = ["python3", "../../gen_component.py", "--component", "wheel", "--variant", "large", "--out", "{output}"]
+required = ["model", "metadata"]
+
+[artifacts]
+model = "wheel.glb"
+metadata = "component.json"

@@ -100,10 +100,13 @@ joints, `replaced_by`, `error`), flat `params`/`ports`/`joints` maps keyed by pa
 ## Projects and CLI
 Projects declare how to build via `callform.toml`; `callform discover|inspect|build` (or `python -m callform`) drive them without Blender. See [docs/cli.md](docs/cli.md).
 
+## Rigid assemblies
+`callform.assembly` (SDK) and `callform assembly list|build|validate`: portable `assembly.json` + `component.json` + GLB format with nine joint types and a stdlib-only reference FK. See [docs/assembly.md](docs/assembly.md) and `examples/assembly/`.
+
 ## Design notes / limitations
 - Context is a `contextvar`; builds are not shared between threads unless context is copied.
 - Param names are unique per node; params must be declared during the part's execution.
 - Sibling indices depend on call order; use `_id` where stability matters.
 - Parts of equal name from different modules share path segments (path uses the part name).
 - Registry is process-global; candidates are keyed by module+qualname.
-- No world-transform composition, no mesh/Blender backend, no physics.
+- The modeling API does no world-transform composition (see `callform.assembly` for rigid assemblies), has no mesh/Blender backend and no physics.

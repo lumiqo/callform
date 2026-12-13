@@ -1,0 +1,41 @@
+{
+  "schema": "callform.assembly/1",
+  "name": "rover",
+  "description": "Rover with four wheels (two variants of one component) and a pan/tilt/extend mast.",
+  "components": {
+    "chassis": {"model": "build/chassis/chassis.glb", "descriptor": "build/chassis/component.json",
+                "build": {"manifest": "components/chassis/callform.toml", "variant": "preview", "output": "build/chassis"}},
+    "wheel": {"model": "build/wheel/wheel.glb", "descriptor": "build/wheel/component.json",
+              "build": {"manifest": "components/wheel/callform.toml", "variant": "preview", "output": "build/wheel"}},
+    "wheel_large": {"model": "build/wheel_large/wheel.glb", "descriptor": "build/wheel_large/component.json",
+                    "build": {"manifest": "components/wheel/callform.toml", "variant": "large", "output": "build/wheel_large"}},
+    "turret": {"model": "build/turret/turret.glb", "descriptor": "build/turret/component.json",
+               "build": {"manifest": "components/turret/callform.toml", "variant": "preview", "output": "build/turret"}},
+    "boom": {"model": "build/boom/boom.glb", "descriptor": "build/boom/component.json",
+             "build": {"manifest": "components/boom/callform.toml", "variant": "preview", "output": "build/boom"}},
+    "probe": {"model": "build/probe/probe.glb", "descriptor": "build/probe/component.json",
+              "build": {"manifest": "components/probe/callform.toml", "variant": "preview", "output": "build/probe"}}
+  },
+  "instances": {
+    "chassis": {"component": "chassis"},
+    "wheel_fl": {"component": "wheel"},
+    "wheel_fr": {"component": "wheel"},
+    "wheel_rl": {"component": "wheel_large"},
+    "wheel_rr": {"component": "wheel_large"},
+    "turret": {"component": "turret"},
+    "boom": {"component": "boom"},
+    "probe": {"component": "probe"}
+  },
+  "root": "chassis",
+  "joints": [
+    {"id": "drive_fl", "type": "revolute", "parent": {"instance": "chassis", "port": "wheel_fl"}, "child": {"instance": "wheel_fl", "port": "hub"}},
+    {"id": "drive_fr", "type": "revolute", "parent": {"instance": "chassis", "port": "wheel_fr"}, "child": {"instance": "wheel_fr", "port": "hub"}, "initial": {"angle": 45}},
+    {"id": "drive_rl", "type": "revolute", "parent": {"instance": "chassis", "port": "wheel_rl"}, "child": {"instance": "wheel_rl", "port": "hub"}},
+    {"id": "drive_rr", "type": "revolute", "parent": {"instance": "chassis", "port": "wheel_rr"}, "child": {"instance": "wheel_rr", "port": "hub"}},
+    {"id": "pan", "type": "revolute", "parent": {"instance": "chassis", "port": "mast"}, "child": {"instance": "turret", "port": "base"}, "initial": {"angle": 20}},
+    {"id": "tilt", "type": "revolute", "parent": {"instance": "turret", "port": "boom_pivot"}, "child": {"instance": "boom", "port": "pivot"},
+     "limits": {"angle": {"min": -10, "max": 80}}, "initial": {"angle": 30}},
+    {"id": "extend", "type": "prismatic", "parent": {"instance": "boom", "port": "tip"}, "child": {"instance": "probe", "port": "base"},
+     "limits": {"offset": {"min": 0, "max": 0.2}}, "initial": {"offset": 0.1}}
+  ]
+}

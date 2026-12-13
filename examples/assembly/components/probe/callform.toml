@@ -1,0 +1,12 @@
+[project]
+name = "probe"
+version = 1
+
+# Variant = build mode name. "preview" is the required default variant.
+[build.preview]
+command = ["python3", "../../gen_component.py", "--component", "probe", "--variant", "preview", "--out", "{output}"]
+required = ["model", "metadata"]
+
+[artifacts]
+model = "probe.glb"
+metadata = "component.json"

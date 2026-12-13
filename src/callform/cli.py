@@ -93,6 +93,51 @@ def _expand(arg, overrides, output):
     return arg.replace("{overrides}", overrides).replace("{output}", output)
 
 
+def execute_build(project, mode, output, overrides, json_mode):
+    """Run one build mode; returns the build result document (without ``schema``)."""
+    spec = project.modes[mode]
+    # Stale-output handling: remove every declared artifact (and any previous
+    # generated overrides file) so leftovers can never satisfy the check.
+    os.makedirs(output, exist_ok=True)
+    for p in project.artifact_paths(output).values():
+        if os.path.isdir(p):
+            shutil.rmtree(p, ignore_errors=True)
+        elif os.path.lexists(p):
+            os.remove(p)
+    if overrides is None:
+        overrides = os.path.join(output, "overrides.json")
+        with open(overrides, "w", encoding="utf-8") as f:
+            f.write("{}\n")
+    argv = [_expand(a, overrides, output) for a in spec["command"]]
+    cwd = os.path.normpath(os.path.join(project.dir, spec["cwd"]))
+
+    # Generator stdout goes to stderr in JSON mode to keep stdout parseable.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    start = time.time()
+    exit_status, error = None, None
+    try:
+        proc = subprocess.Popen(argv, cwd=cwd, stdout=2 if json_mode else None)
+        exit_status = proc.wait()
+    except OSError as e:
+        error = {"code": "command_failed_to_start", "message": str(e)}
+    duration = round(time.time() - start, 3)
+
+    arts = _artifact_info(project, output)
+    missing = [k for k in spec["required"] if not arts[k]["exists"]]
+    ok = error is None and exit_status == 0 and not missing
+    if error is None and exit_status != 0:
+        error = {"code": "command_failed", "message": "command exited with status %s" % exit_status}
+    elif error is None and missing:
+        error = {"code": "missing_artifacts",
+                 "message": "required artifacts missing: %s" % ", ".join(missing)}
+    return {"ok": ok, "project": project.name, "manifest": project.manifest,
+            "mode": mode, "command": argv, "cwd": cwd, "output": output,
+            "overrides": overrides, "exit_status": exit_status, "duration_seconds": duration,
+            "artifacts": arts, "required": spec["required"], "missing": missing,
+            "error": error}
+
+
 def cmd_build(args):
     try:
         project = _load(args)
@@ -116,49 +161,13 @@ def cmd_build(args):
             return _fail(args, ManifestError(
                 "overrides_invalid", "cannot use overrides %s: %s" % (overrides, e), overrides))
 
-    # Stale-output handling: remove every declared artifact (and any previous
-    # generated overrides file) so leftovers can never satisfy the check.
-    os.makedirs(output, exist_ok=True)
-    for p in project.artifact_paths(output).values():
-        if os.path.isdir(p):
-            shutil.rmtree(p, ignore_errors=True)
-        elif os.path.lexists(p):
-            os.remove(p)
-    if overrides is None:
-        overrides = os.path.join(output, "overrides.json")
-        with open(overrides, "w", encoding="utf-8") as f:
-            f.write("{}\n")
-    argv = [_expand(a, overrides, output) for a in spec["command"]]
-    cwd = os.path.normpath(os.path.join(project.dir, spec["cwd"]))
-
-    # Generator stdout goes to stderr in JSON mode to keep stdout parseable.
-    sys.stdout.flush()
-    sys.stderr.flush()
-    start = time.time()
-    exit_status, error = None, None
-    try:
-        proc = subprocess.Popen(argv, cwd=cwd, stdout=2 if args.json else None)
-        exit_status = proc.wait()
-    except OSError as e:
-        error = {"code": "command_failed_to_start", "message": str(e)}
-    duration = round(time.time() - start, 3)
-
-    arts = _artifact_info(project, output)
-    missing = [k for k in spec["required"] if not arts[k]["exists"]]
-    ok = error is None and exit_status == 0 and not missing
-    if error is None and exit_status != 0:
-        error = {"code": "command_failed", "message": "command exited with status %s" % exit_status}
-    elif error is None and missing:
-        error = {"code": "missing_artifacts",
-                 "message": "required artifacts missing: %s" % ", ".join(missing)}
+    res = execute_build(project, mode, output, overrides, args.json)
+    ok, error, arts = res["ok"], res["error"], res["artifacts"]
     if args.json:
-        _out({"schema": SCHEMA, "ok": ok, "project": project.name, "manifest": project.manifest,
-              "mode": mode, "command": argv, "cwd": cwd, "output": output,
-              "overrides": overrides, "exit_status": exit_status, "duration_seconds": duration,
-              "artifacts": arts, "required": spec["required"], "missing": missing,
-              "error": error})
+        _out(dict(schema=SCHEMA, **res))
     else:
-        print("%s %s [%s] in %.2fs" % ("built" if ok else "FAILED", project.name, mode, duration))
+        print("%s %s [%s] in %.2fs" % ("built" if ok else "FAILED", project.name, mode,
+                                       res["duration_seconds"]))
         for k, a in arts.items():
             print("  %-8s %s %s" % (k, "ok     " if a["exists"] else "missing", a["path"]))
         if error:
@@ -184,6 +193,8 @@ def make_parser():
     b.add_argument("--output", metavar="DIR")
     b.add_argument("--json", action="store_true")
     b.set_defaults(fn=cmd_build)
+    from .assembly.cli import add_parser as add_assembly_parser
+    add_assembly_parser(sub)
     return p
 
 

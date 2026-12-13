@@ -1,0 +1,371 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lumiqo/callform/schemas/assembly-1.json",
+  "title": "Callform assembly (callform.assembly/1)",
+  "description": "Structural schema only. DOF names per joint type, tree validity, references and limits are checked by `callform assembly validate` (see docs/assembly.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "components",
+    "instances",
+    "root"
+  ],
+  "properties": {
+    "schema": {
+      "const": "callform.assembly/1"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "components": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "descriptor"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$)).+$"
+          },
+          "descriptor": {
+            "type": "string",
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$)).+$"
+          },
+          "build": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "manifest",
+              "output"
+            ],
+            "properties": {
+              "manifest": {
+                "type": "string",
+                "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$)).+$"
+              },
+              "variant": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string",
+                "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$)).+$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "instances": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component"
+        ],
+        "properties": {
+          "component": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+          }
+        }
+      }
+    },
+    "root": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+    },
+    "root_transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "quaternion": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "(x,y,z,w); must be non-zero; normalised by consumers"
+        }
+      }
+    },
+    "joints": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/joint"
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/constraint"
+      }
+    }
+  },
+  "$defs": {
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance"
+      ],
+      "properties": {
+        "instance": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+        },
+        "port": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+        }
+      }
+    },
+    "joint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "parent",
+        "child"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+        },
+        "type": {
+          "enum": [
+            "fixed",
+            "revolute",
+            "prismatic",
+            "cylindrical",
+            "spherical",
+            "universal",
+            "planar",
+            "helical",
+            "free"
+          ]
+        },
+        "parent": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "child": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "limits": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "pitch": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "handedness": {
+          "enum": [
+            "right",
+            "left"
+          ]
+        },
+        "initial": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "helical"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pitch"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "pitch"
+              ]
+            },
+            {
+              "required": [
+                "handedness"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "parent",
+        "child"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+        },
+        "type": {
+          "enum": [
+            "fixed",
+            "revolute",
+            "prismatic",
+            "cylindrical",
+            "spherical",
+            "universal",
+            "planar",
+            "helical",
+            "free"
+          ]
+        },
+        "parent": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "child": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "limits": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "pitch": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "handedness": {
+          "enum": [
+            "right",
+            "left"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "helical"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pitch"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "pitch"
+              ]
+            },
+            {
+              "required": [
+                "handedness"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
