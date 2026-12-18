@@ -1,0 +1,5 @@
+version: 1
+docker:
+  base: python:3.12-slim
+setup:
+  - ./bin/callform --help >/dev/null

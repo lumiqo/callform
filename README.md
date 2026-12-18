@@ -103,6 +103,37 @@ Projects declare how to build via `callform.toml`; `callform discover|inspect|bu
 ## Rigid assemblies
 `callform.assembly` (SDK) and `callform assembly list|build|validate|export`: portable `assembly.json` + `component.json` + GLB format with nine joint types and a stdlib-only reference FK and static GLB export (`callform assembly export --output FILE`). See [docs/assembly.md](docs/assembly.md) and `examples/assembly/`.
 
+## Agent Plugin
+
+The [Agent Plugin Composer](https://github.com/lumiqo/agent-plugin-composer)
+package exposes four skills under `skills/` for research, modeling, variation
+and presentation. From this checkout on Linux with APC and Python 3.11+ on PATH
+(Python 3.9–3.10 also needs `tomli`), run the following smoke test.
+
+```sh
+work=$(mktemp -d)
+apc install --json --dest "$work/plugins" .
+root=$(apc path --dest "$work/plugins" github.com/lumiqo/callform)
+export PATH="$root/bin:$PATH"
+ls "$root/skills"
+callform-python -c 'import callform; print(callform.__file__)'
+callform discover examples/project --json
+callform build examples/project --mode render --output "$work/render"
+```
+
+For a fork or a checkout without origin, use the identity printed by install.
+Keep the whole installed root together. Resolve skill symlinks before following
+relative SDK links. The wrappers add the packaged `src` to PYTHONPATH for
+their process and children, including project commands that inherit the environment.
+Use `callform-python` for standalone generators. Isolated interpreters such as
+Blender's may require separate SDK setup.
+
+Run `apc build --tag callform:dev .` for a Python 3.12 slim image. Add
+`/opt/plugin/bin` to PATH in the client. To compose with other plugins, add
+`github.com/lumiqo/callform` to the root APC dependencies as a `repo` entry.
+The root selects the Python-capable base image and any `docker.harnesses`.
+Callform installs no harness, Blender or geometry plugin.
+
 ## Design notes / limitations
 - Context is a `contextvar`; builds are not shared between threads unless context is copied.
 - Param names are unique per node; params must be declared during the part's execution.
