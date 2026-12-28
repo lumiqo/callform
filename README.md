@@ -103,6 +103,9 @@ Projects declare how to build via `callform.toml`; `callform discover|inspect|bu
 ## Rigid assemblies
 `callform.assembly` (SDK) and `callform assembly list|build|validate|export`: portable `assembly.json` + `component.json` + GLB format with nine joint types and a stdlib-only reference FK and static GLB export (`callform assembly export --output FILE`). See [docs/assembly.md](docs/assembly.md) and `examples/assembly/`.
 
+## Composite components
+Use `Component.place()` and `attach()` together for nested scenes and articulated assemblies. [Composite components](docs/composition.md) covers moving parents, anchors, scale, poses and the `callform component` CLI.
+
 ## Agent Plugin
 
 The [Agent Plugin Composer](https://github.com/lumiqo/agent-plugin-composer)

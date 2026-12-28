@@ -534,3 +534,21 @@ def test_export_example_and_stdlib(example, capsys, tmp_path):
     src = open(os.path.join(SRC, "callform", "assembly", "export.py")).read()
     mods = {l.split()[1].split(".")[0] for l in src.splitlines() if l.startswith(("import ", "from "))}
     assert mods <= {"hashlib", "json", "os", "struct", "fk", "validate"} | {""}
+
+
+def test_composite_reuses_legacy_rover(example, tmp_path):
+    assert main(["assembly", "build", example]) == 0
+    path = os.path.join(example, "assembly.json")
+    rover = assembly.Component.load(path)
+    scene = assembly.Component("fleet")
+    scene.place(rover, id="first")
+    scene.place(rover, id="second", scale=2, position=(10, 0, 0))
+    fleet = scene.write(tmp_path / "fleet")
+    loaded = assembly.Component.load(fleet, root=tmp_path)
+    expected = assembly.build_gltf(path)[2]
+    actual = loaded.pose().evaluate().world
+    for iid, matrix in expected.items():
+        for row, ref in zip(actual["first/" + iid].to_matrix(), matrix):
+            assert row == pytest.approx(ref, abs=1e-9)
+        assert actual["second/" + iid].scale == 2
+    loaded.export(tmp_path / "fleet.glb")

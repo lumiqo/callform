@@ -195,6 +195,8 @@ def make_parser():
     b.set_defaults(fn=cmd_build)
     from .assembly.cli import add_parser as add_assembly_parser
     add_assembly_parser(sub)
+    from .assembly.component_cli import add_parser as add_component_parser
+    add_component_parser(sub)
     return p
 
 

@@ -8,6 +8,7 @@ from . import fk
 
 ASSEMBLY_SCHEMA = "callform.assembly/1"
 COMPONENT_SCHEMA = "callform.component/1"
+COMPOSITE_SCHEMA = "callform.component/2"
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*$")
 
 
@@ -58,25 +59,46 @@ def _check_extras(value):
         raise ValueError("extras must contain valid JSON values") from exc
 
 
+def _project_path(value):
+    return (isinstance(value, str) and bool(value) and not value.startswith("/")
+            and not re.match(r"^[A-Za-z]:", value) and '\\' not in value)
+
+
 def validate_component(doc, path=""):
     """Validate a parsed component.json; returns Issues."""
     iss = Issues()
     if not isinstance(doc, dict):
         iss.add("type", "component descriptor must be an object", path)
         return iss
-    _keys(doc, {"schema", "id", "variant", "model", "ports", "units", "extras"}, path, iss)
+    composite = doc.get("schema") == COMPOSITE_SCHEMA
+    keys = {"schema", "id", "variant", "model", "ports", "units", "extras"}
+    if composite:
+        keys.update(("components", "instances", "joints", "constraints"))
+        for key, typ in (("components", dict), ("instances", dict), ("joints", list), ("constraints", list)):
+            if key in doc and not isinstance(doc[key], typ):
+                iss.add("type", "invalid " + key, path + "/" + key)
+        refs = doc.get("components", {})
+        if isinstance(refs, dict):
+            for name, ref in refs.items():
+                if not (ID_RE.fullmatch(name) and isinstance(ref, dict) and set(ref) == {"descriptor"}
+                        and _project_path(ref["descriptor"])):
+                    iss.add("reference_invalid", "invalid reference " + name, path + "/components/" + name)
+    _keys(doc, keys, path, iss)
     if "extras" in doc:
         try:
             _check_extras(doc["extras"])
         except ValueError as exc:
             iss.add("type", str(exc), path + "/extras")
-    if doc.get("schema") != COMPONENT_SCHEMA:
+    if not composite and doc.get("schema") != COMPONENT_SCHEMA:
         iss.add("schema_mismatch", "schema must be %r" % COMPONENT_SCHEMA, path + "/schema")
     if not (isinstance(doc.get("id"), str) and ID_RE.match(doc["id"])):
         iss.add("id_invalid", "id must match %s" % ID_RE.pattern, path + "/id")
     if "variant" in doc and not (isinstance(doc["variant"], str) and ID_RE.match(doc["variant"])):
         iss.add("id_invalid", "variant must match %s" % ID_RE.pattern, path + "/variant")
-    if not _relpath_ok(doc.get("model")):
+    if composite:
+        if "model" in doc and not _project_path(doc["model"]):
+            iss.add("path_invalid", "expected relative POSIX path", path + "/model")
+    elif not _relpath_ok(doc.get("model")):
         iss.add("path_invalid", "model must be a relative POSIX path without '..'", path + "/model")
     if "units" in doc and doc["units"] != {"length": "m", "angle": "deg"}:
         iss.add("units_invalid", 'units, if present, must be {"length":"m","angle":"deg"}',
@@ -88,6 +110,11 @@ def validate_component(doc, path=""):
         for name, fr in ports.items():
             if not ID_RE.match(name):
                 iss.add("id_invalid", "port name %r invalid" % name, path + "/ports/" + name)
+            if composite and isinstance(fr, dict) and "source" in fr:
+                ep = fr["source"]
+                if set(fr) != {"source"} or not isinstance(ep, dict) or set(ep) != {"instance", "port"}:
+                    iss.add("source_invalid", "expected instance and port", path + "/ports/" + name)
+                continue
             _frame(fr, path + "/ports/" + name, iss, "port", extra=("kind",))
             if isinstance(fr, dict) and "kind" in fr and not (
                     isinstance(fr["kind"], str) and fr["kind"]):
@@ -328,6 +355,9 @@ def validate_assembly(doc, base_dir, check_files=True):
             except ValueError as e:
                 iss.add("descriptor_invalid", "descriptor is not valid JSON: %s" % e,
                         "/components/%s/descriptor" % key)
+                continue
+            if isinstance(d, dict) and d.get("schema") == COMPOSITE_SCHEMA:
+                iss.add("schema_mismatch", "assembly/1 requires component/1", "/components/" + key)
                 continue
             for i in validate_component(d):
                 i["path"] = "/components/%s/descriptor%s" % (key, i["path"])
