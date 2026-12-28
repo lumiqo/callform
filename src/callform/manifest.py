@@ -80,9 +80,10 @@ def load_manifest(path):
             raise bad("unknown artifact %r (expected %s)" % (k, ", ".join(ARTIFACT_KEYS)))
         if not isinstance(v, str) or not v:
             raise bad("artifacts.%s must be a non-empty string" % k)
-    for k in ("model", "metadata"):
-        if k not in arts:
-            raise bad("artifacts.%s is required" % k)
+    if "metadata" not in arts:
+        raise bad("artifacts.metadata is required")
+    # Compositions have no geometry of their own; a declared model must be built.
+    mandatory = {"model", "metadata"} & set(arts)
 
     builds = data.get("build")
     if not isinstance(builds, dict) or not builds:
@@ -93,10 +94,12 @@ def load_manifest(path):
             raise bad("build.%s must be a table" % mode)
         if not _str_list(spec.get("command")):
             raise bad("build.%s.command must be a non-empty array of strings" % mode)
-        req = spec.get("required", DEFAULT_REQUIRED.get(mode, FALLBACK_REQUIRED))
+        default = [k for k in DEFAULT_REQUIRED.get(mode, FALLBACK_REQUIRED)
+                   if k != "model" or k in arts]
+        req = spec.get("required", default)
         if (not isinstance(req, (list, tuple)) or any(r not in arts for r in req)
-                or not {"model", "metadata"} <= set(req)):
-            raise bad("build.%s.required must list declared artifacts incl. model, metadata"
+                or not mandatory <= set(req)):
+            raise bad("build.%s.required must list declared artifacts incl. metadata and any model"
                       % mode)
         cwd = spec.get("cwd", ".")
         if not isinstance(cwd, str):

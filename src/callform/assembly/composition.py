@@ -44,6 +44,7 @@ class Composite:
         self.sources = {}
         self.path = self.model = None
         self._v2 = False
+        self._saved = None
         self._counts = {}
 
     @classmethod
@@ -65,7 +66,12 @@ class Composite:
 
     def _add(self, c, id, values):
         if not isinstance(c, Composite):
-            c = self.load(c)
+            from .loader import descriptor_path
+
+            path = descriptor_path(c).resolve()
+            c = next((r for r in self.refs.values() if r.path == path), None)
+            if c is None:
+                c = self.load(path)
         key = c.id
         i = 1
         while key in self.refs and self.refs[key] is not c:
@@ -180,6 +186,30 @@ class Composite:
             doc["ports"].update({k: dict(source=s) for k, s in self.sources.items()})
         return doc
 
+    def _state(self):
+        """Canonical descriptor content at the saved location."""
+        return json.dumps(self.to_dict(directory=self.path.parent), sort_keys=True)
+
+    def _descendants(self):
+        found = {}
+        stack = list(self.refs.values())
+        while stack:
+            c = stack.pop()
+            if id(c) not in found:
+                found[id(c)] = c
+                stack.extend(c.refs.values())
+        return found.values()
+
+    def check_saved(self):
+        """Raise unless every descendant definition matches its descriptor on disk."""
+        descendants = self._descendants()
+        for c in descendants:
+            if not c.path:
+                raise ValueError(f"write child {c.id} before its parent")
+        for c in descendants:
+            if c._state() != c._saved:
+                raise ValueError(f"child {c.id} changed after it was written: {c.path}")
+
     def write(self, output_dir, model=None, descriptor="component.json"):
         path = (Path(output_dir) / descriptor).absolute()
         doc = self.to_dict(model, directory=path.parent)
@@ -188,8 +218,9 @@ class Composite:
             if issues:
                 raise ValueError(str(issues))
             self.validate()
-            if any(c.path == path.resolve() for c in self.refs.values()):
-                raise ValueError("cannot overwrite child descriptor")
+            self.check_saved()
+            if any(c.path == path.resolve() for c in self._descendants()):
+                raise ValueError("cannot overwrite descendant descriptor")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps(doc, indent=2, allow_nan=False) + "\n", encoding="utf8"
@@ -197,6 +228,7 @@ class Composite:
         self.path = path.resolve()
         if model is not None:
             self.model = (path.parent / model).resolve()
+        self._saved = self._state()
         return os.path.join(output_dir, descriptor)
 
     def pose(self):

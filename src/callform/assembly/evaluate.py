@@ -166,7 +166,10 @@ class Evaluation:
         self.parents[path] = parent
         t = self.solve(parent, active).compose(port).compose(motion)
         if not d.get("inherit_scale", True):
-            t = Transform(t.position, t.rotation, motion.scale)
+            # Ignore the parent's scale, not the scale of the owning definition:
+            # placing the owner larger must enlarge everything it contains.
+            scale = self.world[owner].scale * motion.scale
+            t = Transform(t.position, t.rotation, scale)
         if anchor is not None:
             if anchor not in self.nodes[path].ports:
                 raise ValueError("expected fixed anchor " + str(anchor))
@@ -176,6 +179,7 @@ class Evaluation:
         return t
 
     def export(self, path):
+        self.nodes[""].check_saved()
         out = _Combined()
         indices = {}
         for name, t in self.world.items():
@@ -189,9 +193,10 @@ class Evaluation:
                     out.add_component(c.model, c.model)
                 else:
                     out.templates[None] = {"roots": []}
-            idx = out.add_instance(
-                name or c.id, c.model, trs, dict(instance=name, component=c.id)
-            )
+            extras = dict(component=c.id)
+            if name:  # the root is not an instance
+                extras["instance"] = name
+            idx = out.add_instance(name or c.id, c.model, trs, extras)
             indices[name] = idx
             if name:
                 out.g["nodes"][indices[self.parents[name]]].setdefault(

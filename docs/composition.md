@@ -35,7 +35,7 @@ print(pose.world_port("base", "cargo").position)
 pose.export("preview.glb")
 pose.apply()
 city.write("city")
-Component.load("city", root=".").export("open.glb")
+Component.load("city").export("open.glb")
 ```
 
 The deck must publish a port named `surface`. To work directly in deck
@@ -45,19 +45,18 @@ both cases. The GLB parents it to the moving deck. No physics is simulated.
 ## Files and references
 
 Write children first. Each write saves one descriptor and references the
-other descriptors on disk. After editing a shared child definition, save it
-separately before reloading. A GLB-only leaf still writes component/1 when
+other descriptors on disk. After editing a shared child definition, write it
+again: `write()` and `export()` raise if any descendant is unwritten or has
+changed since it was written. In-memory evaluation does not need saved files. A GLB-only leaf still writes component/1 when
 its path fits that format. A composite writes [component/2](../src/callform/assembly/schemas/component-2.schema.json).
 The new loader also accepts [assembly/1](assembly.md) files, mapping the
 old root transform to a free placement. Build the legacy assets first.
 The legacy assembly CLI and FK functions retain their original input format.
 
 Paths are relative to each descriptor, using forward slashes. Version 2
-allows sibling paths such as `../deck/component.json`. For loading, the
-nearest enclosing `callform.toml` sets the project root, defaulting to the
-entry file's directory. Pass `root=` or CLI `--root` to select a common
-ancestor explicitly. Resolved paths, including symlink targets, must stay
-inside it. Reference cycles and transform cycles are errors.
+allows sibling paths such as `../deck/component.json`. Loading does not
+restrict where references lead. Pass `root=` or CLI `--root` to require that
+all resolved paths, including symlink targets, stay inside a directory. Reference cycles and transform cycles are errors.
 
 ```json
 {
@@ -88,25 +87,38 @@ inside it. Reference cycles and transform cycles are errors.
   defaults to 1. The world transform is parent frame times placement times
   inverse anchor. The local origin is the default anchor. Only fixed ports
   can be anchors or child joint ports. Published source ports track motion
-  and can serve as parent frames.
+  and can serve as parent frames. Prefer them to paths into another
+  component, which break when its internal structure changes.
 * Scale multiplies down the transform hierarchy, including linear joint
   motion. With `inherit_scale=False`, the parent still scales the placement
-  position. Only the explicit local scale affects the object's size and
-  anchor offset. GLB export compensates in the local node scale.
+  position, but the object's size and anchor offset ignore the parent's scale:
+  world scale is the owning component's world scale times the local scale.
+  Placing the owner larger therefore still enlarges the object. GLB export compensates in the local node scale.
 * Joint values resolve per DOF from initial values, instance overrides
   (outermost wins), then pose overrides. A pose evaluates on demand.
   Applying it updates the owning definition's defaults and clears the pose.
   Rewriting the descriptor persists those changes. GLB export captures
   one static pose and shares meshes for repeated model paths.
 * Use `component.validate()` for in-memory evaluation and `Component.load()`
-  for recursive file validation. Both raise on failure. For many lookups
+  for recursive file validation. Both raise on failure. `validate_component()`
+  checks only one descriptor's structure, not its references or placements. For many lookups
   reuse `graph = pose.evaluate()`, then `graph.world["east/deck"]` or
   `graph.port("east", "road")`.
 
+* In exported GLBs, nodes nest by transform parent while `extras.instance` is
+  the ownership path. The root node has no `extras.instance`.
+
+Other implementations can check their results against
+`tests/fixtures/composition_golden.json`: descriptors by path, optional pose
+`values`, and expected world position, quaternion (up to sign) and scale.
+
 ```sh
-callform component validate city --root .
-callform component tree city --root .
-callform component inspect city --root . --joints
-callform component inspect city --root . --ports
-callform component export city --root . -o city.glb
+callform component validate city
+callform component tree city
+callform component inspect city --joints
+callform component inspect city --ports
+callform component export city -o city.glb
 ```
+
+A composition can be a [Callform project](cli.md): declare only
+`metadata = "component.json"` under `[artifacts]` when it has no GLB.

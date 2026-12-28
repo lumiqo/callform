@@ -1,4 +1,4 @@
-"""Resolve descriptors relative to their own file, under one trusted root."""
+"""Resolve descriptors relative to their own file, optionally under one root."""
 
 import json
 from pathlib import Path, PureWindowsPath
@@ -12,15 +12,15 @@ def check(issues):
         raise ValueError(str(issues))
 
 
-def load(cls, path, root):
+def descriptor_path(path):
     path = Path(path).absolute()
-    if path.is_dir():
-        path = path / "component.json"
-    if root is None:
-        root = next(
-            (p for p in path.parents if (p / "callform.toml").is_file()), path.parent
-        )
-    root = Path(root).resolve()
+    return path / "component.json" if path.is_dir() else path
+
+
+def load(cls, path, root):
+    path = descriptor_path(path)
+    if root is not None:
+        root = Path(root).resolve()
     active = set()
     cache = {}
 
@@ -33,7 +33,7 @@ def load(cls, path, root):
         ):
             raise ValueError(f"invalid relative path {name!r}")
         p = (base / name).resolve()
-        if not p.is_relative_to(root):
+        if root is not None and not p.is_relative_to(root):
             raise ValueError(f"outside project root: {p}")
         if not p.is_file():
             raise ValueError(f"missing file: {p}")
@@ -75,6 +75,7 @@ def load(cls, path, root):
                 if not isinstance(d[name], t):
                     raise ValueError("invalid " + name)
                 setattr(c, name, d[name])
+        c._saved = c._state()
         active.remove(p)
         cache[p] = c
         return c

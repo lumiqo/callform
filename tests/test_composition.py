@@ -1,6 +1,7 @@
 """Cross-file composition, occurrence-local poses and GLB hierarchy."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -113,8 +114,8 @@ def test_schema(tmp_path):
 def test_paths(tmp_path):
     c = city(tmp_path)
     with pytest.raises(ValueError, match="outside"):
-        Component.load(c.path)
-    (tmp_path / "callform.toml").touch()
+        Component.load(c.path, root=c.path.parent)
+    (tmp_path / "city/callform.toml").touch()  # per-component manifests are no boundary
     Component.load(c.path)
     doc = json.loads(c.path.read_text())
     doc["components"]["bridge"]["descriptor"] = "./component.json"
@@ -245,3 +246,131 @@ def test_street(tmp_path):
     g, _ = read_glb(tmp_path / "street.glb")
     assert len(g["meshes"]) == 1
     assert sum("mesh" in node for node in g["nodes"]) == 100
+
+
+def test_inherit_scale_false_keeps_owner_scale(tmp_path):
+    c = city(tmp_path)
+    country = Component("country")
+    country.place(c, id="town", scale=2)
+    for path in ("a", "box", "car"):
+        inner, outer = c.world_transform(path), country.world_transform("town/" + path)
+        assert outer.scale == inner.scale * 2
+        assert outer.position == pytest.approx([2 * x for x in inner.position])
+
+
+def test_stale_children_are_rejected(tmp_path):
+    c = city(tmp_path)
+    outer = Component("outer")
+    outer.place(c, id="town")
+    outer.write(tmp_path / "outer")
+    c.refs["part"].port("late", (0, 0, 0))
+    outer.validate()  # in-memory evaluation stays available
+    for action in (
+        lambda: outer.write(tmp_path / "outer"),
+        lambda: outer.export(tmp_path / "x.glb"),
+    ):
+        with pytest.raises(ValueError, match="part changed after"):
+            action()
+    c.refs["part"].write(tmp_path / "part", "part.glb")
+    outer.write(tmp_path / "outer")
+    outer.export(tmp_path / "x.glb")
+
+    outer.place(Component("unsaved"))
+    with pytest.raises(ValueError, match="write child unsaved"):
+        outer.export(tmp_path / "x.glb")
+
+
+def test_loaded_children_are_clean_until_edited(tmp_path):
+    c = city(tmp_path)
+    outer = Component("outer")
+    loaded = Component.load(c.path)
+    outer.place(loaded, id="town")
+    outer.write(tmp_path / "outer")
+    outer.export(tmp_path / "x.glb")
+    loaded.pose().set_joint("a/lift", angle=20).apply()
+    with pytest.raises(ValueError, match="city changed after"):
+        outer.export(tmp_path / "x.glb")
+
+
+def test_cannot_overwrite_any_descendant(tmp_path):
+    c = city(tmp_path)
+    before = (tmp_path / "part/component.json").read_text()
+    outer = Component("outer")
+    outer.place(c)
+    with pytest.raises(ValueError, match="overwrite descendant"):
+        outer.write(tmp_path / "part")
+    assert (tmp_path / "part/component.json").read_text() == before
+
+
+def test_symlinked_layout_and_path_reuse(tmp_path):
+    c = city(tmp_path)
+    (tmp_path / "cache").mkdir()
+    link = tmp_path / "cache/city"
+    link.symlink_to(c.path.parent, target_is_directory=True)
+    Component.load(link)
+    with pytest.raises(ValueError, match="outside"):
+        Component.load(link, root=tmp_path / "cache")
+    many = Component("many")
+    for spec in (tmp_path / "part", str(tmp_path / "part/component.json"), link.parent.parent / "part"):
+        many.place(spec)
+    assert list(many.refs) == ["part"] and len(many.instances) == 3
+
+
+def test_export_root_is_not_an_instance(tmp_path):
+    c = city(tmp_path)
+    c.export(tmp_path / "city.glb")
+    g, _ = read_glb(tmp_path / "city.glb")
+    root = g["nodes"][g["scenes"][0]["nodes"][0]]
+    assert root["extras"] == {"component": "city"}
+    names = {n["extras"]["instance"] for n in g["nodes"] if "instance" in n.get("extras", {})}
+    assert names == {"a", "a/deck", "b", "b/deck", "box", "car"}
+
+
+GOLDEN = json.loads(
+    (Path(__file__).parent / "fixtures/composition_golden.json").read_text()
+)
+
+
+@pytest.mark.parametrize("case", GOLDEN["cases"], ids=lambda c: c["name"])
+def test_golden(case, tmp_path):
+    for name, doc in GOLDEN["files"].items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(doc))
+    pose = Component.load(tmp_path / case["entry"]).pose()
+    for joint, dofs in case["values"].items():
+        pose.set_joint(joint, **dofs)
+    world = pose.evaluate().world
+    assert set(world) == set(case["expected"])
+    for path, exp in case["expected"].items():
+        t = world[path]
+        assert t.position == pytest.approx(exp["position"], abs=GOLDEN["tolerance"])
+        assert t.scale == pytest.approx(exp["scale"], abs=GOLDEN["tolerance"])
+        dot = sum(a * b for a, b in zip(t.rotation, exp["quaternion"]))
+        assert abs(dot) == pytest.approx(1)
+
+
+def test_golden_anchor_lands_on_target():
+    # Independent of the reference FK: the scaled tree's base port is at its position.
+    case = next(c for c in GOLDEN["cases"] if c["entry"].startswith("city/"))
+    tree = case["expected"]["tree"]
+    t = Transform(tree["position"], tree["quaternion"], tree["scale"])
+    assert t.transform_point((0.5, 0, -2)) == pytest.approx((20, 3, 0))
+
+
+def test_build_composition_without_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).parents[1] / "src"))
+    (tmp_path / "gen.py").write_text(
+        "import sys\nfrom callform.assembly import Component\n"
+        "Component('city').write(sys.argv[1])\n"
+    )
+    manifest = (
+        "[build.preview]\ncommand = ['%s', 'gen.py', '{output}']\n"
+        "[artifacts]\nmetadata = 'component.json'\n" % Path(sys.executable).as_posix()
+    )
+    (tmp_path / "callform.toml").write_text(manifest)
+    assert main(["build", str(tmp_path)]) == 0
+    Component.load(tmp_path / "build/preview")
+    # A declared model stays mandatory.
+    (tmp_path / "callform.toml").write_text(manifest + "model = 'city.glb'\n")
+    assert main(["build", str(tmp_path)]) == 1

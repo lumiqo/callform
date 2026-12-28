@@ -1,0 +1,502 @@
+{
+ "schema": "callform.composition.golden/1",
+ "tolerance": 1e-09,
+ "note": "Callform coordinates; keys are ownership paths, '' is the entry component",
+ "files": {
+  "part/component.json": {
+   "schema": "callform.component/2",
+   "id": "part",
+   "ports": {
+    "base": {
+     "position": [
+      0.5,
+      0,
+      -2
+     ],
+     "quaternion": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "top": {
+     "position": [
+      1,
+      0,
+      0.25
+     ]
+    }
+   }
+  },
+  "bridge/component.json": {
+   "schema": "callform.component/2",
+   "id": "bridge",
+   "ports": {
+    "hinge": {
+     "position": [
+      0,
+      1,
+      0
+     ],
+     "quaternion": [
+      0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476
+     ]
+    },
+    "road": {
+     "source": {
+      "instance": "deck",
+      "port": "top"
+     }
+    }
+   },
+   "components": {
+    "part": {
+     "descriptor": "../part/component.json"
+    }
+   },
+   "instances": {
+    "deck": {
+     "component": "part"
+    }
+   },
+   "joints": [
+    {
+     "id": "lift",
+     "type": "cylindrical",
+     "parent": {
+      "instance": "$self",
+      "port": "hinge"
+     },
+     "child": {
+      "instance": "deck",
+      "port": "base"
+     },
+     "initial": {
+      "angle": 10,
+      "offset": 0.5
+     }
+    }
+   ]
+  },
+  "city/component.json": {
+   "schema": "callform.component/2",
+   "id": "city",
+   "ports": {},
+   "components": {
+    "bridge": {
+     "descriptor": "../bridge/component.json"
+    },
+    "part": {
+     "descriptor": "../part/component.json"
+    }
+   },
+   "instances": {
+    "tree": {
+     "component": "part",
+     "anchor": "base",
+     "transform": {
+      "position": [
+       20,
+       3,
+       0
+      ],
+      "quaternion": [
+       0,
+       0,
+       0.6,
+       0.8
+      ],
+      "scale": 1.5
+     }
+    },
+    "a": {
+     "component": "bridge",
+     "transform": {
+      "position": [
+       10,
+       0,
+       0
+      ],
+      "scale": 2
+     },
+     "joint_values": {
+      "lift": {
+       "angle": 30
+      }
+     }
+    },
+    "car": {
+     "component": "part",
+     "parent": {
+      "instance": "a",
+      "port": "road"
+     },
+     "anchor": "base",
+     "transform": {
+      "position": [
+       2,
+       0,
+       0
+      ],
+      "scale": 0.75
+     }
+    },
+    "box": {
+     "component": "part",
+     "parent": {
+      "instance": "a/deck"
+     },
+     "anchor": "base",
+     "inherit_scale": false,
+     "transform": {
+      "position": [
+       3,
+       0,
+       0
+      ],
+      "scale": 0.75
+     }
+    }
+   }
+  },
+  "country/component.json": {
+   "schema": "callform.component/2",
+   "id": "country",
+   "ports": {},
+   "components": {
+    "city": {
+     "descriptor": "../city/component.json"
+    }
+   },
+   "instances": {
+    "c": {
+     "component": "city",
+     "transform": {
+      "position": [
+       0,
+       100,
+       0
+      ],
+      "scale": 3
+     },
+     "joint_values": {
+      "a/lift": {
+       "offset": -0.25
+      }
+     }
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "anchor_scale_parent",
+   "entry": "city/component.json",
+   "values": {},
+   "expected": {
+    "": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 1.0
+    },
+    "tree": {
+     "position": [
+      19.28,
+      3.2100000000000004,
+      3.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      -0.14142135623730961,
+      0.9899494936611666
+     ],
+     "scale": 1.5
+    },
+    "a": {
+     "position": [
+      10.0,
+      0.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 2.0
+    },
+    "a/deck": {
+     "position": [
+      9.5,
+      -3.000000000000001,
+      0.866025403784438
+     ],
+     "quaternion": [
+      0.6123724356957946,
+      0.35355339059327384,
+      -0.35355339059327384,
+      0.6123724356957946
+     ],
+     "scale": 2.0
+    },
+    "car": {
+     "position": [
+      13.149519052838329,
+      -6.500000000000002,
+      -3.9551270189221963
+     ],
+     "quaternion": [
+      0.18301270189221935,
+      0.6830127018922194,
+      -0.6830127018922194,
+      0.18301270189221935
+     ],
+     "scale": 1.5
+    },
+    "box": {
+     "position": [
+      12.824759526419163,
+      -4.500000000000002,
+      -4.142627018922195
+     ],
+     "quaternion": [
+      0.18301270189221935,
+      0.6830127018922194,
+      -0.6830127018922194,
+      0.18301270189221935
+     ],
+     "scale": 0.75
+    }
+   }
+  },
+  {
+   "name": "nested_overrides_and_owner_scale",
+   "entry": "country/component.json",
+   "values": {},
+   "expected": {
+    "": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 1.0
+    },
+    "c": {
+     "position": [
+      0.0,
+      100.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 3.0
+    },
+    "c/tree": {
+     "position": [
+      57.84,
+      109.63,
+      9.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      -0.14142135623730961,
+      0.9899494936611666
+     ],
+     "scale": 4.5
+    },
+    "c/a": {
+     "position": [
+      30.0,
+      100.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 6.0
+    },
+    "c/a/deck": {
+     "position": [
+      28.5,
+      95.5,
+      2.598076211353315
+     ],
+     "quaternion": [
+      0.6123724356957946,
+      0.35355339059327384,
+      -0.35355339059327384,
+      0.6123724356957946
+     ],
+     "scale": 6.0
+    },
+    "c/car": {
+     "position": [
+      39.44855715851499,
+      85.0,
+      -11.865381056766589
+     ],
+     "quaternion": [
+      0.18301270189221935,
+      0.6830127018922194,
+      -0.6830127018922194,
+      0.18301270189221935
+     ],
+     "scale": 4.5
+    },
+    "c/box": {
+     "position": [
+      38.47427857925749,
+      91.0,
+      -12.427881056766589
+     ],
+     "quaternion": [
+      0.18301270189221935,
+      0.6830127018922194,
+      -0.6830127018922194,
+      0.18301270189221935
+     ],
+     "scale": 2.25
+    }
+   }
+  },
+  {
+   "name": "pose_values",
+   "entry": "country/component.json",
+   "values": {
+    "c/a/lift": {
+     "angle": 75
+    }
+   },
+   "expected": {
+    "": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 1.0
+    },
+    "c": {
+     "position": [
+      0.0,
+      100.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 3.0
+    },
+    "c/tree": {
+     "position": [
+      57.84,
+      109.63,
+      9.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      -0.14142135623730961,
+      0.9899494936611666
+     ],
+     "scale": 4.5
+    },
+    "c/a": {
+     "position": [
+      30.0,
+      100.0,
+      0.0
+     ],
+     "quaternion": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "scale": 6.0
+    },
+    "c/a/deck": {
+     "position": [
+      27.102222521132795,
+      95.5,
+      0.7764571353075609
+     ],
+     "quaternion": [
+      0.701057384649978,
+      0.09229595564125725,
+      -0.09229595564125725,
+      0.701057384649978
+     ],
+     "scale": 6.0
+    },
+    "c/car": {
+     "position": [
+      45.0712302458167,
+      85.0,
+      -1.7089525673874113
+     ],
+     "quaternion": [
+      0.4304593345768794,
+      0.560985526796931,
+      -0.560985526796931,
+      0.4304593345768794
+     ],
+     "scale": 4.5
+    },
+    "c/box": {
+     "position": [
+      44.78005882007636,
+      91.0,
+      -2.7956191219626128
+     ],
+     "quaternion": [
+      0.4304593345768794,
+      0.560985526796931,
+      -0.560985526796931,
+      0.4304593345768794
+     ],
+     "scale": 2.25
+    }
+   }
+  }
+ ]
+}

@@ -20,7 +20,7 @@ command = ["blender", "-b", "--python", "generate.py", "--", "--overrides", "{ov
 command = ["blender", "-b", "--python", "generate.py", "--", "--overrides", "{overrides}", "--out", "{output}"]
 
 [artifacts]             # paths relative to the output directory
-model = "rover.glb"     # required
+model = "rover.glb"     # optional: omit for a composition without its own GLB
 metadata = "callform.json"  # required
 preview = "preview.png" # optional
 ```
@@ -32,12 +32,12 @@ preview = "preview.png" # optional
   `callform.build(overrides=...)` format, unwrapped. Without `--overrides` the CLI writes
   `{}` to `<output>/overrides.json` and passes that.
 - **Output directory**: `--output DIR`, else `<manifest dir>/build/<mode>`.
-- **Artifact requirements per mode**: `preview` requires `model` + `metadata`
+- **Artifact requirements per mode**: `preview` requires `metadata` and, if declared, `model`
   (`preview` image optional). Every other mode requires `model`, `metadata` and `preview`
-  by default. Set `required = [...]` in the mode to override (must include model and
-  metadata and only name declared artifacts).
-- The generator must read overrides, and write metadata (Callform `Build.to_json()`) and
-  the model to the artifact paths.
+  by default. Set `required = [...]` in the mode to override (must include metadata and
+  any declared model, and only name declared artifacts).
+- The generator must read overrides, and write metadata (Callform `Build.to_json()`, or
+  `component.json` for components) and any declared model to the artifact paths.
 
 A runnable Blender-free fixture is in `examples/project/`.
 
