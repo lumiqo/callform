@@ -53,6 +53,14 @@ contains them. Unknown keys are errors. Ids match `^[A-Za-z0-9_][A-Za-z0-9_.-]*$
 ```
 `model` is relative to `component.json`. `variant` is informational (see 7).
 
+**Component metadata.** Pass an optional JSON object as
+`assembly.component("wheel", extras={"my-plugin": {"seed": 42}})` or use the same
+keyword with `Component`. Use a plugin name as the outer key to avoid collisions.
+Callform stores this object in `component.json` without interpreting it or copying
+it into the assembly GLB. Omission or Python `None` leaves the field out.
+Older validators reject `extras` as an unknown key, so update readers before enabling it.
+Other top-level keys still follow the strict schema.
+
 **Port `kind`** (optional): a port may carry `"kind": "<non-empty string>"`, e.g.
 `"ports": {"hub": {"position": [0,0,0], "kind": "axle-8mm"}}`. `validate` reports
 `port_kind_mismatch` when **both** ports of a joint or constraint declare a kind and the kinds

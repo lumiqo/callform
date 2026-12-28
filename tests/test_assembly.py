@@ -125,6 +125,9 @@ def test_json_schemas_accept_fixtures():
     c = assembly.Component("x")
     c.port("p", (1, 2, 3), euler_deg=(10, 20, 30))
     jsonschema.validate(c.to_dict("x.glb"), cs)
+    jsonschema.validate(dict(c.to_dict("x.glb"), extras={"plugin": {"seed": 42}}), cs)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(dict(c.to_dict("x.glb"), extras=[]), cs)
     bad = dict(doc, joints=[dict(doc["joints"][0], type="helical")])  # missing pitch
     bad["joints"][0].pop("pitch", None)
     with pytest.raises(jsonschema.ValidationError):
@@ -204,6 +207,30 @@ def test_component_sdk(tmp_path):
     assert d["ports"]["hub"]["quaternion"] == pytest.approx([0, math.sqrt(.5), 0, math.sqrt(.5)])
     assert not assembly.validate_component(d)
     assembly.clear_registry()
+
+
+@pytest.mark.parametrize("extras", [{}, {"plugin": {"params": [42, True, None, "木"]}}])
+def test_component_extras(tmp_path, extras):
+    assembly.clear_registry()
+    try:
+        c = assembly.component("tree", extras=extras)
+        c.write(tmp_path, "tree.glb")
+        doc = json.loads((tmp_path / "component.json").read_text())
+        assert doc["extras"] == extras
+        assert not assembly.validate_component(doc)
+        assert assembly.validate_component(dict(doc, extra={}))[0]["code"] == "unknown_key"
+    finally:
+        assembly.clear_registry()
+
+
+@pytest.mark.parametrize("value", [None, [], "text", 1, {"bad": float("nan")}])
+def test_invalid_component_extras(value):
+    doc = assembly.Component("tree").to_dict("tree.glb")
+    assert "extras" not in doc
+    assert assembly.validate_component(dict(doc, extras=value))[0]["path"] == "/extras"
+    if value is not None:
+        with pytest.raises(ValueError, match="extras"):
+            assembly.Component("tree", extras=value)
 
 
 def test_fk_module_is_stdlib_only():

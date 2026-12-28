@@ -49,13 +49,27 @@ def _frame(obj, path, iss, what, extra=()):
                     path + "/quaternion")
 
 
+def _check_extras(value):
+    if not isinstance(value, dict):
+        raise ValueError("extras must be a JSON object")
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("extras must contain valid JSON values") from exc
+
+
 def validate_component(doc, path=""):
     """Validate a parsed component.json; returns Issues."""
     iss = Issues()
     if not isinstance(doc, dict):
         iss.add("type", "component descriptor must be an object", path)
         return iss
-    _keys(doc, {"schema", "id", "variant", "model", "ports", "units"}, path, iss)
+    _keys(doc, {"schema", "id", "variant", "model", "ports", "units", "extras"}, path, iss)
+    if "extras" in doc:
+        try:
+            _check_extras(doc["extras"])
+        except ValueError as exc:
+            iss.add("type", str(exc), path + "/extras")
     if doc.get("schema") != COMPONENT_SCHEMA:
         iss.add("schema_mismatch", "schema must be %r" % COMPONENT_SCHEMA, path + "/schema")
     if not (isinstance(doc.get("id"), str) and ID_RE.match(doc["id"])):

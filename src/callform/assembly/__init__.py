@@ -12,7 +12,7 @@ from .fk import (FKError, JOINT_DOFS, solve, to_gltf, pose, motion, joint_values
                  frame_matrix, matrix_to_quaternion)
 from .export import ExportError, build_gltf, export_assembly
 from .validate import (ASSEMBLY_SCHEMA, COMPONENT_SCHEMA, validate_assembly,
-                       validate_component)
+                       validate_component, _check_extras)
 
 __all__ = ["Component", "component", "components", "clear_registry", "Frame", "FKError",
            "JOINT_DOFS", "solve", "to_gltf", "pose", "motion", "joint_values", "frame_matrix",
@@ -29,8 +29,11 @@ class Component:
     Ports are frames in the component's own local coordinates (Callform conventions).
     """
 
-    def __init__(self, id, variant="preview"):
+    def __init__(self, id, variant="preview", *, extras=None):
         self.id, self.variant = id, variant
+        if extras is not None:
+            _check_extras(extras)
+        self.extras = extras
         self.ports = {}
         self.kinds = {}
 
@@ -57,27 +60,32 @@ class Component:
 
     def to_dict(self, model):
         """component.json content; ``model`` is the GLB path relative to component.json."""
-        return {"schema": COMPONENT_SCHEMA, "id": self.id, "variant": self.variant,
-                "units": {"length": "m", "angle": "deg"}, "model": model,
-                "ports": {n: dict({"position": list(f.position), "quaternion": list(f.quaternion)},
+        doc = {"schema": COMPONENT_SCHEMA, "id": self.id, "variant": self.variant,
+               "units": {"length": "m", "angle": "deg"}, "model": model,
+               "ports": {n: dict({"position": list(f.position), "quaternion": list(f.quaternion)},
                                   **({"kind": self.kinds[n]} if n in self.kinds else {}))
-                          for n, f in self.ports.items()}}
+                         for n, f in self.ports.items()}}
+        if self.extras is not None:
+            _check_extras(self.extras)
+            doc["extras"] = self.extras
+        return doc
 
     def write(self, output_dir, model, descriptor=DESCRIPTOR_NAME):
         """Write ``<output_dir>/<descriptor>`` (the GLB itself is written by the caller)."""
         os.makedirs(output_dir, exist_ok=True)
         path = os.path.join(output_dir, descriptor)
+        data = json.dumps(self.to_dict(model), indent=2) + "\n"
         with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(self.to_dict(model), indent=2) + "\n")
+            f.write(data)
         return path
 
 
-def component(id, variant="preview"):
+def component(id, variant="preview", *, extras=None):
     """Create and register a component variant. (id, variant) must be unique per process."""
     key = (id, variant)
     if key in _REGISTRY:
         raise ValueError("component %r variant %r already registered" % key)
-    _REGISTRY[key] = c = Component(id, variant)
+    _REGISTRY[key] = c = Component(id, variant, extras=extras)
     return c
 
 
