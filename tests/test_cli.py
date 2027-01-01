@@ -220,3 +220,24 @@ def test_module_and_installed_cli(tmp_path):
     r = subprocess.run([exe, "inspect", p, "--json"], capture_output=True, text=True,
                        env=_env())
     assert r.returncode == 0 and json.loads(r.stdout)["name"] == "Crate"
+
+
+def test_seeded_build(tmp_path, capsys):
+    project = make_project(str(tmp_path / "seeded"))
+    outdir = tmp_path / "out"
+
+    def generate(*args):
+        code, out, _ = run(capsys, "build", project, "--json", "--output", str(outdir),
+                           "--seed", "0", *args)
+        assert code == 0 and json.loads(out)["seed"] == 0
+        meta = json.loads((outdir / "callform.json").read_text())
+        assert meta["seed"] == 0
+        return meta["params"]["crate[0]"], (outdir / "model.obj").read_text()
+
+    params, model = generate()
+    assert generate() == (params, model)
+    ov = tmp_path / "wide.json"
+    ov.write_text('{"crate[0]":{"width":3}}')
+    wide, changed = generate("--overrides", str(ov))
+    assert changed != model and "v 3 0 0" in changed
+    assert wide["height"] == params["height"] and wide["depth"] == params["depth"]

@@ -93,7 +93,7 @@ def _expand(arg, overrides, output):
     return arg.replace("{overrides}", overrides).replace("{output}", output)
 
 
-def execute_build(project, mode, output, overrides, json_mode):
+def execute_build(project, mode, output, overrides, json_mode, seed=None):
     """Run one build mode; returns the build result document (without ``schema``)."""
     spec = project.modes[mode]
     # Stale-output handling: remove every declared artifact (and any previous
@@ -117,7 +117,8 @@ def execute_build(project, mode, output, overrides, json_mode):
     start = time.time()
     exit_status, error = None, None
     try:
-        proc = subprocess.Popen(argv, cwd=cwd, stdout=2 if json_mode else None)
+        env = dict(os.environ, CALLFORM_SEED=str(seed)) if seed is not None else None
+        proc = subprocess.Popen(argv, cwd=cwd, stdout=2 if json_mode else None, env=env)
         exit_status = proc.wait()
     except OSError as e:
         error = {"code": "command_failed_to_start", "message": str(e)}
@@ -161,7 +162,9 @@ def cmd_build(args):
             return _fail(args, ManifestError(
                 "overrides_invalid", "cannot use overrides %s: %s" % (overrides, e), overrides))
 
-    res = execute_build(project, mode, output, overrides, args.json)
+    res = execute_build(project, mode, output, overrides, args.json, args.seed)
+    if args.seed is not None:
+        res["seed"] = args.seed
     ok, error, arts = res["ok"], res["error"], res["artifacts"]
     if args.json:
         _out(dict(schema=SCHEMA, **res))
@@ -190,6 +193,7 @@ def make_parser():
     b.add_argument("project", nargs="?", default=".")
     b.add_argument("--mode", default=DEFAULT_MODE)
     b.add_argument("--overrides", metavar="FILE")
+    b.add_argument("--seed", type=int, help="set CALLFORM_SEED for the generator")
     b.add_argument("--output", metavar="DIR")
     b.add_argument("--json", action="store_true")
     b.set_defaults(fn=cmd_build)

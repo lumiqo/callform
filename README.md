@@ -50,7 +50,7 @@ Override/replacement keys are exact paths or globs where `*` and `?` match (`[` 
 exact keys win over globs.
 
 ### Params
-`param(name, default, type="float", *, choices, min, max, label, unit, description, ui)`
+`param(name, default, type="float", *, choices, min, max, label, unit, description, ui, sample)`
 types and returned Python values:
 
 | type | value |
@@ -67,6 +67,33 @@ types and returned Python values:
 
 Each node records `{type, default, value, overridden, ...metadata}`. Overrides are
 coerced and validated like defaults (min/max, enum choices).
+
+### Reproducible variations
+
+```python
+@part
+def tire():
+    return param("radius", 0.15, min=0.1, sample=lambda rng: rng.uniform(0.12, 0.2))
+
+with callform.build(seed=42) as run:
+    radius = tire(_id="front")
+
+with callform.build(overrides=run.to_overrides()):
+    assert tire(_id="front") == radius
+```
+
+An explicit override wins. Otherwise a seeded build calls each declared sampler
+with a private `random.Random` derived from the integer seed, instance path and
+parameter name. Use that generator for all draws. Adding another parameter or
+overriding a sibling leaves the other streams unchanged. Use stable `_id` values
+when reordering parts. To share a dimension across tires, sample it once on
+their parent and pass it down.
+
+Without a seed or sampler, the default applies. Samples undergo the same checks
+as overrides. Metadata records the build seed when present and a `sampled` flag
+on parameters with samplers. For replay with the same model, `to_overrides()`
+captures all declared parameter values as a Python mapping, including native
+values such as `Frame`. It does not capture replacements or external randomness.
 
 ### Replacement and scope
 A replacement (a part or plain function) runs **in place of the original body, inside the

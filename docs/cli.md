@@ -41,6 +41,21 @@ preview = "preview.png" # optional
 
 A runnable Blender-free fixture is in `examples/project/`.
 
+## Seeded variations
+
+```sh
+callform build examples/project --seed 42 --output build/sample
+printf '%s\n' '{"crate[0]":{"width":3}}' > build/wide.json
+callform build examples/project --seed 42 --overrides build/wide.json --output build/wide
+```
+
+Both crates have the same depth and height. The CLI passes the integer seed
+to the generator through `CALLFORM_SEED`. The SDK reads this environment variable
+unless the generator supplies an explicit integer to `build(seed=...)`.
+Only parameters with a `sample` callback vary. Check the generator's metadata
+for the effective seed and the sampled values. External generators must support
+this convention themselves.
+
 ## Commands
 
 ```

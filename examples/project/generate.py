@@ -16,9 +16,9 @@ from callform import part, param
 
 @part
 def crate():
-    w = param("width", 1.0, "float", min=0.1)
-    d = param("depth", 1.0, "float", min=0.1)
-    h = param("height", 1.0, "float", min=0.1)
+    w = param("width", 1.0, "float", min=0.1, sample=lambda rng: rng.uniform(0.5, 2.0))
+    d = param("depth", 1.0, "float", min=0.1, sample=lambda rng: rng.uniform(0.5, 2.0))
+    h = param("height", 1.0, "float", min=0.1, sample=lambda rng: rng.uniform(0.5, 2.0))
     return w, d, h
 
 

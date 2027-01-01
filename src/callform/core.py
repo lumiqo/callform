@@ -5,6 +5,8 @@ import functools
 import inspect
 import json
 import math
+import os
+import random
 
 from .frame import Frame, euler_to_quaternion
 
@@ -151,7 +153,12 @@ class Build:
     replacements: {path_or_glob: callable}.
     """
 
-    def __init__(self, overrides=None, replacements=None):
+    def __init__(self, overrides=None, replacements=None, *, seed=None):
+        if seed is None and "CALLFORM_SEED" in os.environ:
+            seed = int(os.environ["CALLFORM_SEED"])
+        if seed is not None and type(seed) is not int:
+            raise TypeError("seed must be an integer or None")
+        self.seed = seed
         self.overrides = dict(overrides or {})
         self.replacements = dict(replacements or {})
         self.roots = []
@@ -205,8 +212,14 @@ class Build:
         return find_candidates(n.kind, *n._call[0], **n._call[1])
 
     # -- export
+    def to_overrides(self):
+        """Freeze recorded parameter values as exact-path overrides."""
+        return {n.path: {k: v["value"] for k, v in n.params.items()}
+                for n in self.nodes() if n.params}
+
     def to_dict(self):
-        return {"version": 1, "tree": [r.to_dict() for r in self.roots],
+        return {"version": 1, **({"seed": self.seed} if self.seed is not None else {}),
+                "tree": [r.to_dict() for r in self.roots],
                 "registry": registry_to_dict(),
                 "params": {n.path: {k: _jsonable(v) for k, v in n.params.items()} for n in self.nodes() if n.params},
                 "ports": {n.path: n.ports for n in self.nodes() if n.ports},
@@ -218,8 +231,8 @@ class Build:
         return json.dumps(self.to_dict(), **kw)
 
 
-def build(overrides=None, replacements=None):
-    return Build(overrides, replacements)
+def build(overrides=None, replacements=None, *, seed=None):
+    return Build(overrides, replacements, seed=seed)
 
 
 # ---------------------------------------------------------------- parts
@@ -320,9 +333,10 @@ def _need_node(what):
 
 
 def param(name, default, type="float", *, choices=None, min=None, max=None, label=None,
-          unit=None, description=None, ui=None):
-    """Declare a parameter; returns an ordinary Python value (override > default).
+          unit=None, description=None, ui=None, sample=None):
+    """Declare a parameter; returns an ordinary Python value (override > seeded sample > default).
 
+    A sampler receives a private random.Random for this path and name.
     Outside a recorded build it returns the coerced default."""
     if type not in PARAM_TYPES:
         raise ValueError(f"unknown param type {type!r}; expected one of {PARAM_TYPES}")
@@ -336,11 +350,19 @@ def param(name, default, type="float", *, choices=None, min=None, max=None, labe
     if name in node.params:
         raise ValueError(f"param {name!r} declared twice in {node.path}")
     ov = b._override_for(node.path, name)
-    value = dv if ov is _UNSET else _coerce(type, ov, choices)
+    sampled = ov is _UNSET and sample is not None and b.seed is not None
+    if sampled:
+        # A structured key keeps streams independent of declaration order.
+        key = json.dumps([b.seed, node.path, name], separators=(",", ":"))
+        value = _coerce(type, sample(random.Random(key)), choices)
+    else:
+        value = dv if ov is _UNSET else _coerce(type, ov, choices)
     if type in ("float", "int") and ((min is not None and value < min) or (max is not None and value > max)):
         raise ValueError(f"{node.path}:{name}={value} outside [{min}, {max}]")
     meta = {k: v for k, v in dict(choices=choices, min=min, max=max, label=label, unit=unit,
                                   description=description, ui=ui).items() if v is not None}
+    if sample is not None:
+        meta["sampled"] = sampled
     node.params[name] = {"type": type, "default": dv, "value": value,
                          "overridden": ov is not _UNSET, **meta}
     return value
